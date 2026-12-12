@@ -1,24 +1,65 @@
 name: Release
 
+# Three ways to cut a release; each ends with hand-figure.html attached:
+#   1. Actions tab -> Release -> Run workflow, enter a version (GitHub creates the tag)
+#   2. git tag v1.2.3 && git push origin v1.2.3
+#   3. Publish a release on the Releases page
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, e.g. 1.0.1
+        required: true
+  push:
+    tags: ['v*']
   release:
     types: [published]
 
 permissions:
   contents: write
 
+# Publishing a release with a new tag can fire both the tag and the release event; run them one at a time.
+concurrency:
+  group: release-${{ github.event.release.tag_name || inputs.version || github.ref_name }}
+
 jobs:
-  attach:
+  release:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
+      - name: Work out the tag
+        env:
+          VERSION: ${{ inputs.version }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            workflow_dispatch) tag="v${VERSION#v}" ;;
+            release) tag="$RELEASE_TAG" ;;
+            *) tag="$GITHUB_REF_NAME" ;;
+          esac
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]] || { echo "::error::Not a version tag: $tag"; exit 1; }
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          # An existing tag is rebuilt from its own code; a new version is cut from the current commit.
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "REF=refs/tags/$tag" >> "$GITHUB_ENV"
+          else
+            echo "REF=$GITHUB_SHA" >> "$GITHUB_ENV"
+          fi
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.REF }}
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm run build:single
-      - name: Attach hand-figure.html to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" dist/hand-figure.html --clobber
+      - name: Create the release if it doesn't exist yet
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" \
+            --target "$GITHUB_SHA" --title "Hand Figure $TAG" --generate-notes \
+            --notes "Download **hand-figure.html** below, double-click it, allow the camera. Works offline in Chrome or Edge."
+      - name: Attach hand-figure.html
+        run: gh release upload "$TAG" dist/hand-figure.html --clobber

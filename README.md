@@ -89,7 +89,15 @@ npm run build          # website in dist/ (what the live demo serves)
 npm run build:single   # dist/hand-figure.html, one offline file
 ```
 
-Pushing to `main` redeploys the live demo; publishing a GitHub release builds `hand-figure.html` and attaches it to the release.
+Pushing to `main` redeploys the live demo.
+
+**Releasing** — any of these builds `hand-figure.html` and attaches it to the release:
+
+- **Actions** tab → **Release** → **Run workflow**, enter a version like `1.0.1` (GitHub creates the tag)
+- `git tag v1.0.1 && git push origin v1.0.1`
+- Publish a release on the **Releases** page
+
+Running it for a version that already exists rebuilds that release's file from its own tag.
 
 ## Credits
 
