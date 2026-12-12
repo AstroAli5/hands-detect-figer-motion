@@ -67,6 +67,13 @@ export function createFigure(scene) {
     layers.push(mesh);
   }
 
+  // ponytail: flat halo stands in for the old CSS drop-shadow glow; GPU-cheap, but a band rather than a soft falloff.
+  const halo = new LineSegments2(geometry, lineMaterial());
+  halo.material.linewidth = 10;
+  halo.frustumCulled = false;
+  halo.renderOrder = -1;
+  scene.add(halo);
+
   const color = COLORS[0].clone();
   let sides = 0;
 
@@ -135,10 +142,16 @@ export function createFigure(scene) {
       mesh.material.color.copy(color).multiplyScalar(a);
       mesh.material.opacity = a;
     });
+    halo.position.copy(layers[0].position);
+    halo.quaternion.copy(layers[0].quaternion);
+    halo.scale.copy(layers[0].scale);
+    halo.visible = layers[0].visible;
+    halo.material.color.copy(color).multiplyScalar(visibility * 0.22);
+    halo.material.opacity = visibility * 0.22;
   }
 
   function resize(w, h) {
-    for (const mesh of layers) mesh.material.resolution.set(w, h);
+    for (const mesh of [...layers, halo]) mesh.material.resolution.set(w, h);
   }
 
   return { setSides, update, place, resize, color, ghosts: GHOSTS };

@@ -12,6 +12,7 @@ const FINGERS = [
 
 const LEAD_GRACE_MS = 500; // lead survives short detection dropouts
 const TOOL_GRACE_MS = 300;
+const REACQUIRE_MS = 100; // lead unseen this long = lost, so a lone far detection re-acquires it
 // Openness (mean fingertip distance from palm centre / palm length) of a fist and of a spread hand.
 // The ranges are deliberately narrower than the full motion, so a partial squeeze already covers the whole scale.
 const OPEN_MIN = 0.65;
@@ -105,15 +106,29 @@ class Track {
  * The first hand to enter the frame becomes the lead; the second one is the tool.
  */
 export async function startTracking(video, view) {
+  // `npm run build:single` embeds the runtime and model in the page, so that file works offline
+  // when double-clicked (browsers block fetches from file://). The dev server and the website load them from public/.
+  const embedded = document.getElementById('mp-model');
+  const bytes = (id) => {
+    const s = atob(document.getElementById(id).textContent);
+    const a = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
+    return a;
+  };
+  const blobUrl = (id, type) => URL.createObjectURL(new Blob([bytes(id)], { type }));
   const base = import.meta.env.BASE_URL;
-  const fileset = await FilesetResolver.forVisionTasks(`${base}wasm`);
+  const fileset = embedded
+    ? { wasmLoaderPath: blobUrl('mp-loader', 'text/javascript'), wasmBinaryPath: blobUrl('mp-wasm', 'application/wasm') }
+    : await FilesetResolver.forVisionTasks(`${base}wasm`);
+  const model = embedded ? { modelAssetBuffer: bytes('mp-model') } : { modelAssetPath: `${base}models/hand_landmarker.task` };
   const landmarker = await HandLandmarker.createFromOptions(fileset, {
-    baseOptions: { modelAssetPath: `${base}models/hand_landmarker.task`, delegate: 'GPU' },
+    baseOptions: { ...model, delegate: 'GPU' },
     runningMode: 'VIDEO',
     numHands: 2,
-    minHandDetectionConfidence: 0.6,
-    minHandPresenceConfidence: 0.6,
-    minTrackingConfidence: 0.6,
+    // MediaPipe defaults: a lower presence bar keeps tracking through motion blur instead of re-detecting.
+    minHandDetectionConfidence: 0.5,
+    minHandPresenceConfidence: 0.5,
+    minTrackingConfidence: 0.5,
   });
 
   let lead = null;
@@ -159,6 +174,12 @@ export async function startTracking(video, view) {
       lead.update(straight ? a : b, now);
       tool.update(straight ? b : a, now);
       dets.length = 0;
+    } else if (lead && !tool && dets.length === 1 && now - lead.seen > REACQUIRE_MS) {
+      // The lead was lost (fast move, blur) and one hand is back: it is the lead even if it
+      // reappears far away, instead of being taken for a new second hand and freezing the
+      // figure for LEAD_GRACE_MS. A lead seen just now keeps the near() check, so a second
+      // hand entering while the lead blinks for one frame cannot steal the figure.
+      lead.update(dets.pop(), now);
     } else {
       for (const tr of [lead, tool]) {
         if (!tr || !dets.length) continue;

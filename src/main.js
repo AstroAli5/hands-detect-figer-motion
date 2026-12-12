@@ -6,15 +6,14 @@ import { clamp, smoothstep } from './filters.js';
 const CFG = {
   hover: 2.3, // figure hovers this many palm lengths above the palm centre
   radius: 0.8, // figure radius in palm lengths at scale 1
-  followK: 180, // position spring: stiff enough to feel responsive...
-  followC: 16, // ...underdamped enough to trail and overshoot a little
+  followK: 600, // position spring: stiff enough to feel responsive...
+  followC: 35, // ...underdamped enough to trail and overshoot a little
   gravity: 1400, // px/s^2, pulls the figure down once the lead hand is gone
   scaleMin: 0.35,
   scaleMax: 3.2,
   idleSpin: 0.9, // rad/s
   spinFriction: 0.7,
   spinGain: 0.84,
-  maxBlur: 6,
 };
 
 const video = document.getElementById('cam');
@@ -60,7 +59,6 @@ let pop = 1; // extra scale spring used for appear / morph "pop"
 let popV = 0;
 let visibility = 0;
 let pulse = 0; // decaying kick after the shape changes
-let blur = 0;
 let sides = -1;
 let spinY = 0;
 const omega = new THREE.Vector3();
@@ -139,7 +137,7 @@ function step(input, dt, t) {
   pulse *= Math.exp(-5 * dt);
 }
 
-// Once per rendered frame: record the pose for the ghost trail and set the blur.
+// Once per rendered frame: record the pose for the ghost trail.
 function present(dt) {
   const speed = Math.hypot(vel.x, vel.y);
   const spin = omega.length();
@@ -151,10 +149,6 @@ function present(dt) {
   poses.unshift(pose);
   figure.place(poses, visibility, clamp(speed / 700 + spin / 8 + pulse, 0, 1));
 
-  const blurTarget = clamp(speed / 450 + spin * 0.35 + Math.abs(scaleV) * 0.5 + pulse * 4, 0, CFG.maxBlur);
-  blur += (blurTarget - blur) * (1 - Math.exp(-18 * dt));
-  const glow = `drop-shadow(0 0 12px #${figure.color.getHexString()})`;
-  sceneCanvas.style.filter = blur > 0.25 ? `blur(${blur.toFixed(2)}px) ${glow}` : glow;
 }
 
 // --- hand skeleton overlay --------------------------------------------------
@@ -242,9 +236,9 @@ async function main() {
     fps += (1 / Math.max(rawDt, 1e-3) - fps) * 0.05;
     if (frame++ % 10 === 0) {
       statusEl.style.opacity = input.lead ? 0 : 1;
-      statusEl.textContent = 'Покажите руку в кадр';
+      statusEl.textContent = 'Show your hand to the camera';
       hud.textContent = input.lead
-        ? `ведущая рука: ${input.lead.fingers} · вторая рука: ${input.tool ? `масштаб ×${scale.toFixed(2)}` : 'нет'} · ${fps.toFixed(0)} fps`
+        ? `main hand: ${input.lead.fingers} fingers · second hand: ${input.tool ? `scale ×${scale.toFixed(2)}` : 'none'} · ${fps.toFixed(0)} fps`
         : `${fps.toFixed(0)} fps`;
     }
   }
@@ -256,6 +250,6 @@ main().catch((err) => {
   statusEl.style.opacity = 1;
   statusEl.textContent =
     err.name === 'NotAllowedError'
-      ? 'Нет доступа к камере. Разрешите камеру для этой страницы и обновите её.'
-      : `Не удалось запустить: ${err.message}`;
+      ? 'No camera access. Allow the camera for this page and reload it.'
+      : `Failed to start: ${err.message}`;
 });
