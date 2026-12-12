@@ -1,14 +1,14 @@
 name: Release
 
 on:
-  push:
-    tags: ['v*']
+  release:
+    types: [published]
 
 permissions:
   contents: write
 
 jobs:
-  release:
+  attach:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -18,10 +18,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build:single
-      - name: Publish hand-figure.html
+      - name: Attach hand-figure.html to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" dist/hand-figure.html \
-            --title "Hand Figure $GITHUB_REF_NAME" \
-            --notes "Download **hand-figure.html**, double-click it, allow the camera. Works offline in Chrome or Edge — the hand-tracking model is packed inside the file."
+        run: gh release upload "${{ github.event.release.tag_name }}" dist/hand-figure.html --clobber

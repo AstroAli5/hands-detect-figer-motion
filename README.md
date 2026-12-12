@@ -89,7 +89,7 @@ npm run build          # website in dist/ (what the live demo serves)
 npm run build:single   # dist/hand-figure.html, one offline file
 ```
 
-Pushing to `main` redeploys the live demo; pushing a `v*` tag publishes a release with `hand-figure.html`.
+Pushing to `main` redeploys the live demo; publishing a GitHub release builds `hand-figure.html` and attaches it to the release.
 
 ## Credits
 
